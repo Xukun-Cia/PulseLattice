@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Tuple
+from typing import Dict, Tuple
 
 CONFIG_DIR = Path.home() / ".config" / "pulselattice"
 CONFIG_PATH = CONFIG_DIR / "config.json"
@@ -21,9 +21,37 @@ SIZE_PRESETS = {
     "xlarge": (1.55, "更大"),
 }
 
+THEME_PRESETS = {
+    "light": "浅色",
+    "dark": "深色",
+}
+
+# RGB 0-1 tuples: paper, ink, ink_soft, ink_faint, copper, teal
+ThemeColors = Tuple[Tuple[float, float, float], ...]
+
+THEMES: Dict[str, ThemeColors] = {
+    "light": (
+        (0.933, 0.918, 0.886),  # paper
+        (0.102, 0.118, 0.133),  # ink
+        (0.345, 0.361, 0.376),  # ink_soft
+        (0.70, 0.68, 0.65),     # ink_faint
+        (0.659, 0.337, 0.173),  # copper
+        (0.141, 0.447, 0.431),  # teal
+    ),
+    "dark": (
+        (0.118, 0.122, 0.133),  # paper — cooled slate
+        (0.910, 0.894, 0.863),  # ink — warm paper text
+        (0.620, 0.635, 0.650),  # ink_soft
+        (0.320, 0.335, 0.355),  # ink_faint
+        (0.820, 0.470, 0.270),  # copper — lifted for dark ground
+        (0.320, 0.720, 0.690),  # teal — lifted for dark ground
+    ),
+}
+
 DEFAULT_SIZE = "medium"
 DEFAULT_SCALE = 1.0
 DEFAULT_REFRESH_SEC = 1.0
+DEFAULT_THEME = "light"
 
 SCALE_MIN, SCALE_MAX = 0.75, 2.0
 REFRESH_MIN, REFRESH_MAX = 0.2, 10.0
@@ -34,11 +62,14 @@ class Settings:
     size_preset: str = DEFAULT_SIZE
     ui_scale: float = DEFAULT_SCALE
     refresh_sec: float = DEFAULT_REFRESH_SEC
+    theme: str = DEFAULT_THEME
     always_on_top: bool = True
 
     def clamp(self) -> "Settings":
         if self.size_preset not in SIZE_PRESETS:
             self.size_preset = DEFAULT_SIZE
+        if self.theme not in THEME_PRESETS:
+            self.theme = DEFAULT_THEME
         self.ui_scale = max(SCALE_MIN, min(SCALE_MAX, float(self.ui_scale)))
         self.refresh_sec = max(REFRESH_MIN, min(REFRESH_MAX, float(self.refresh_sec)))
         return self
@@ -59,6 +90,9 @@ class Settings:
     def refresh_ms(self) -> int:
         return max(200, int(round(self.refresh_sec * 1000)))
 
+    def colors(self) -> ThemeColors:
+        return THEMES[self.theme]
+
 
 def load_settings() -> Settings:
     if not CONFIG_PATH.is_file():
@@ -69,6 +103,7 @@ def load_settings() -> Settings:
             size_preset=str(data.get("size_preset", DEFAULT_SIZE)),
             ui_scale=float(data.get("ui_scale", DEFAULT_SCALE)),
             refresh_sec=float(data.get("refresh_sec", DEFAULT_REFRESH_SEC)),
+            theme=str(data.get("theme", DEFAULT_THEME)),
             always_on_top=bool(data.get("always_on_top", True)),
         ).clamp()
     except (OSError, ValueError, TypeError, json.JSONDecodeError):

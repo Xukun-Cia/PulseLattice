@@ -23,18 +23,11 @@ from .settings import (
     SCALE_MAX,
     SCALE_MIN,
     SIZE_PRESETS,
+    THEME_PRESETS,
     Settings,
     load_settings,
     save_settings,
 )
-
-# Pulse Lattice palette
-PAPER = (0.933, 0.918, 0.886)
-INK = (0.102, 0.118, 0.133)
-INK_SOFT = (0.345, 0.361, 0.376)
-INK_FAINT = (0.70, 0.68, 0.65)
-COPPER = (0.659, 0.337, 0.173)
-TEAL = (0.141, 0.447, 0.431)
 
 HISTORY = 48
 
@@ -104,6 +97,14 @@ class SettingsDialog(Gtk.Dialog):
         refresh_box.pack_start(Gtk.Label(label="秒", xalign=0), False, False, 0)
         grid.attach(refresh_box, 1, 2, 1, 1)
 
+        # Theme
+        grid.attach(Gtk.Label(label="主题", xalign=0), 0, 3, 1, 1)
+        self.theme_combo = Gtk.ComboBoxText()
+        for key in ("light", "dark"):
+            self.theme_combo.append(key, THEME_PRESETS[key])
+        self.theme_combo.set_active_id(settings.theme)
+        grid.attach(self.theme_combo, 1, 3, 1, 1)
+
         hint = Gtk.Label(
             label="窗口像素 = 预设尺寸 × 界面缩放，修改后立即生效并自动保存。",
             xalign=0,
@@ -119,10 +120,12 @@ class SettingsDialog(Gtk.Dialog):
 
     def result_settings(self, base: Settings) -> Settings:
         preset = self.size_combo.get_active_id() or base.size_preset
+        theme = self.theme_combo.get_active_id() or base.theme
         return Settings(
             size_preset=preset,
             ui_scale=self.scale_spin.get_value(),
             refresh_sec=self.refresh_spin.get_value(),
+            theme=theme,
             always_on_top=base.always_on_top,
         ).clamp()
 
@@ -322,37 +325,38 @@ class MonitorWindow(Gtk.Window):
     def _paint_logical(self, cr: cairo.Context) -> None:
         snap = self._snap
         w, h = BASE_W, BASE_H
+        paper, ink, ink_soft, ink_faint, copper, teal = self._settings.colors()
 
-        _rgba(cr, PAPER)
+        _rgba(cr, paper)
         cr.rectangle(0, 0, w, h)
         cr.fill()
 
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.set_line_width(1.5)
         cr.rectangle(0.75, 0.75, w - 1.5, h - 1.5)
         cr.stroke()
-        _rgba(cr, INK_FAINT)
+        _rgba(cr, ink_faint)
         cr.set_line_width(1.0)
         cr.rectangle(4, 4, w - 8, h - 8)
         cr.stroke()
 
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(11)
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.move_to(12, 18)
         cr.show_text("PULSE LATTICE")
 
         if self._always_on_top:
-            _rgba(cr, TEAL)
+            _rgba(cr, teal)
             cr.arc(w - 40, 14, 3.2, 0, math.tau)
             cr.fill()
 
         cr.set_font_size(12)
-        _rgba(cr, COPPER)
+        _rgba(cr, copper)
         cr.move_to(w - 22, 18)
         cr.show_text("×")
 
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.set_line_width(1)
         cr.move_to(12, 26)
         cr.line_to(w - 12, 26)
@@ -381,12 +385,15 @@ class MonitorWindow(Gtk.Window):
             col_w,
             "HOST",
             "CPU",
-            COPPER,
+            copper,
             cpu,
             self._cpu_hist,
             mem_label="MEM",
             mem_pct=mem_p,
             mem_detail=self._mem_detail(snap),
+            ink=ink,
+            ink_soft=ink_soft,
+            ink_faint=ink_faint,
         )
         self._draw_channel(
             cr,
@@ -395,24 +402,27 @@ class MonitorWindow(Gtk.Window):
             col_w,
             "ACCEL",
             "GPU",
-            TEAL,
+            teal,
             gpu if gpu is not None else 0.0,
             self._gpu_hist,
             mem_label="VRAM",
             mem_pct=vram_p if vram_p is not None else 0.0,
             mem_detail=self._vram_detail(snap),
             unavailable=gpu is None,
+            ink=ink,
+            ink_soft=ink_soft,
+            ink_faint=ink_faint,
         )
 
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(8)
-        _rgba(cr, INK_SOFT)
+        _rgba(cr, ink_soft)
         cr.move_to(12, h - 10)
         cr.show_text("drag · right-click · settings")
         sec = self._settings.refresh_sec
         label = f"{sec:.1f}s".replace(".0s", "s") if sec >= 1 and abs(sec - round(sec)) < 1e-6 else f"{sec:.1f}s"
         extents = cr.text_extents(label)
-        _rgba(cr, INK_FAINT)
+        _rgba(cr, ink_faint)
         cr.move_to(w - 12 - extents.width, h - 10)
         cr.show_text(label)
 
@@ -441,23 +451,26 @@ class MonitorWindow(Gtk.Window):
         mem_pct: float,
         mem_detail: str,
         unavailable: bool = False,
+        ink=(0.102, 0.118, 0.133),
+        ink_soft=(0.345, 0.361, 0.376),
+        ink_faint=(0.70, 0.68, 0.65),
     ) -> None:
         height = 128
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.set_line_width(1.2)
         cr.rectangle(x, y, width, height)
         cr.stroke()
         _rgba(cr, accent)
         cr.rectangle(x, y, 4, 18)
         cr.fill()
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.set_line_width(1)
         cr.move_to(x, y + 18)
         cr.line_to(x + width, y + 18)
         cr.stroke()
 
         cr.set_font_size(8)
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.move_to(x + 8, y + 12)
         cr.show_text(name)
         _rgba(cr, accent)
@@ -468,7 +481,7 @@ class MonitorWindow(Gtk.Window):
 
         if unavailable:
             cr.set_font_size(9)
-            _rgba(cr, INK_SOFT)
+            _rgba(cr, ink_soft)
             cr.move_to(x + 8, y + 48)
             cr.show_text("GPU unavailable")
             cr.move_to(x + 8, y + 64)
@@ -477,7 +490,7 @@ class MonitorWindow(Gtk.Window):
 
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(28)
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         text = f"{util:0.0f}"
         cr.move_to(x + 8, y + 48)
         cr.show_text(text)
@@ -488,7 +501,7 @@ class MonitorWindow(Gtk.Window):
         cr.show_text("%")
 
         sx, sy, sw, sh = x + 8, y + 56, width - 16, 28
-        _rgba(cr, INK_FAINT)
+        _rgba(cr, ink_faint)
         cr.set_line_width(1)
         cr.rectangle(sx, sy, sw, sh)
         cr.stroke()
@@ -508,10 +521,10 @@ class MonitorWindow(Gtk.Window):
         bx, by, bw, bh = x + 8, y + 94, width - 16, 8
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(8)
-        _rgba(cr, INK_SOFT)
+        _rgba(cr, ink_soft)
         cr.move_to(bx, by - 3)
         cr.show_text(f"{mem_label}  {mem_detail}")
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.set_line_width(1)
         cr.rectangle(bx, by, bw, bh)
         cr.stroke()
@@ -521,7 +534,7 @@ class MonitorWindow(Gtk.Window):
         cr.fill()
 
         cr.set_font_size(9)
-        _rgba(cr, INK)
+        _rgba(cr, ink)
         cr.move_to(bx, by + 22)
         cr.show_text(f"{mem_pct:0.0f}%")
 

@@ -8,7 +8,7 @@ Compact always-on-top resource monitor for Ubuntu. Shows live **CPU**, **RAM**, 
 
 - Tiny undecorated floating window (~268×198 at default size)
 - Always-on-top by default (toggle from right-click menu)
-- Right-click **设置**: window size preset, UI scale, refresh interval (saved under `~/.config/pulselattice/`)
+- Right-click **设置**: window size, UI scale, refresh interval, light/dark theme (saved under `~/.config/pulselattice/`)
 - Drag with left mouse button; close with the top-right ×
 - NVIDIA GPU / VRAM via `nvidia-smi` (graceful fallback if missing)
 - CPU and memory via `psutil`
@@ -17,8 +17,8 @@ Compact always-on-top resource monitor for Ubuntu. Shows live **CPU**, **RAM**, 
 ## Install (deb)
 
 ```bash
-curl -LO https://github.com/Xukun-Cia/PulseLattice/releases/download/v1.1.0/pulselattice_1.1.0_all.deb
-sudo apt install ./pulselattice_1.1.0_all.deb
+curl -LO https://github.com/Xukun-Cia/PulseLattice/releases/download/v1.2.0/pulselattice_1.2.0_all.deb
+sudo apt install ./pulselattice_1.2.0_all.deb
 ```
 
 Then launch from the app menu, or:
@@ -39,7 +39,7 @@ PYTHONPATH=. python3 -m pulselattice
 
 ```bash
 ./scripts/build-deb.sh
-# artifact: dist/pulselattice_1.1.0_all.deb
+# artifact: dist/pulselattice_1.2.0_all.deb
 ```
 
 ## Requirements
