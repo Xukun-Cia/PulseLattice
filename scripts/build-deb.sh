@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="pulselattice"
-VERSION="1.0.0"
+VERSION="1.1.0"
 ARCH="all"
 PKG_DIR="${ROOT}/dist/${NAME}_${VERSION}_${ARCH}"
 DEB_PATH="${ROOT}/dist/${NAME}_${VERSION}_${ARCH}.deb"

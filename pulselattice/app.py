@@ -15,6 +15,18 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from . import __app_name__, __version__
 from .metrics import Snapshot, sample, warmup
+from .settings import (
+    BASE_H,
+    BASE_W,
+    REFRESH_MAX,
+    REFRESH_MIN,
+    SCALE_MAX,
+    SCALE_MIN,
+    SIZE_PRESETS,
+    Settings,
+    load_settings,
+    save_settings,
+)
 
 # Pulse Lattice palette
 PAPER = (0.933, 0.918, 0.886)
@@ -24,23 +36,107 @@ INK_FAINT = (0.70, 0.68, 0.65)
 COPPER = (0.659, 0.337, 0.173)
 TEAL = (0.141, 0.447, 0.431)
 
-WIN_W = 268
-WIN_H = 198
 HISTORY = 48
-REFRESH_MS = 1000
 
 
 def _rgba(cr: cairo.Context, rgb, a: float = 1.0) -> None:
     cr.set_source_rgba(rgb[0], rgb[1], rgb[2], a)
 
 
+class SettingsDialog(Gtk.Dialog):
+    def __init__(self, parent: Gtk.Window, settings: Settings) -> None:
+        super().__init__(title="设置", transient_for=parent, modal=True, flags=0)
+        self.add_buttons(
+            Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+            Gtk.STOCK_OK, Gtk.ResponseType.OK,
+        )
+        self.set_default_response(Gtk.ResponseType.OK)
+        self.set_resizable(False)
+
+        box = self.get_content_area()
+        box.set_border_width(14)
+        box.set_spacing(10)
+
+        grid = Gtk.Grid(column_spacing=12, row_spacing=10)
+        box.add(grid)
+
+        # Window size preset
+        grid.attach(Gtk.Label(label="窗口大小", xalign=0), 0, 0, 1, 1)
+        self.size_combo = Gtk.ComboBoxText()
+        order = ("small", "medium", "large", "xlarge")
+        for key in order:
+            self.size_combo.append(key, SIZE_PRESETS[key][1])
+        self.size_combo.set_active_id(settings.size_preset)
+        grid.attach(self.size_combo, 1, 0, 1, 1)
+
+        # UI scale
+        grid.attach(Gtk.Label(label="界面缩放", xalign=0), 0, 1, 1, 1)
+        scale_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.scale_adj = Gtk.Adjustment(
+            value=settings.ui_scale,
+            lower=SCALE_MIN,
+            upper=SCALE_MAX,
+            step_increment=0.05,
+            page_increment=0.25,
+        )
+        self.scale_spin = Gtk.SpinButton(adjustment=self.scale_adj, digits=2)
+        self.scale_spin.set_width_chars(5)
+        self.scale_label = Gtk.Label(xalign=0)
+        self.scale_adj.connect("value-changed", self._on_scale_changed)
+        scale_box.pack_start(self.scale_spin, False, False, 0)
+        scale_box.pack_start(self.scale_label, False, False, 0)
+        grid.attach(scale_box, 1, 1, 1, 1)
+        self._on_scale_changed(self.scale_adj)
+
+        # Refresh interval
+        grid.attach(Gtk.Label(label="刷新间隔", xalign=0), 0, 2, 1, 1)
+        refresh_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.refresh_adj = Gtk.Adjustment(
+            value=settings.refresh_sec,
+            lower=REFRESH_MIN,
+            upper=REFRESH_MAX,
+            step_increment=0.1,
+            page_increment=0.5,
+        )
+        self.refresh_spin = Gtk.SpinButton(adjustment=self.refresh_adj, digits=1)
+        self.refresh_spin.set_width_chars(5)
+        refresh_box.pack_start(self.refresh_spin, False, False, 0)
+        refresh_box.pack_start(Gtk.Label(label="秒", xalign=0), False, False, 0)
+        grid.attach(refresh_box, 1, 2, 1, 1)
+
+        hint = Gtk.Label(
+            label="窗口像素 = 预设尺寸 × 界面缩放，修改后立即生效并自动保存。",
+            xalign=0,
+        )
+        hint.set_line_wrap(True)
+        hint.get_style_context().add_class("dim-label")
+        box.add(hint)
+
+        self.show_all()
+
+    def _on_scale_changed(self, adj: Gtk.Adjustment) -> None:
+        self.scale_label.set_text(f"{adj.get_value() * 100:.0f}%")
+
+    def result_settings(self, base: Settings) -> Settings:
+        preset = self.size_combo.get_active_id() or base.size_preset
+        return Settings(
+            size_preset=preset,
+            ui_scale=self.scale_spin.get_value(),
+            refresh_sec=self.refresh_spin.get_value(),
+            always_on_top=base.always_on_top,
+        ).clamp()
+
+
 class MonitorWindow(Gtk.Window):
     def __init__(self) -> None:
         super().__init__(title=__app_name__)
-        self.set_default_size(WIN_W, WIN_H)
+        self._settings = load_settings()
+        win_w, win_h = self._settings.window_size()
+
+        self.set_default_size(win_w, win_h)
         self.set_resizable(False)
         self.set_decorated(False)
-        self.set_keep_above(True)
+        self.set_keep_above(self._settings.always_on_top)
         self.set_skip_taskbar_hint(False)
         self.set_skip_pager_hint(True)
         self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
@@ -58,10 +154,12 @@ class MonitorWindow(Gtk.Window):
         self._drag_ox = 0
         self._drag_oy = 0
         self._dragging = False
-        self._always_on_top = True
+        self._always_on_top = self._settings.always_on_top
+        self._tick_id = 0
+        self._settings_open = False
 
         self.drawing = Gtk.DrawingArea()
-        self.drawing.set_size_request(WIN_W, WIN_H)
+        self.drawing.set_size_request(win_w, win_h)
         self.drawing.connect("draw", self._on_draw)
         self.add(self.drawing)
 
@@ -79,14 +177,20 @@ class MonitorWindow(Gtk.Window):
         self._build_menu()
         warmup()
         self._tick()
-        GLib.timeout_add(REFRESH_MS, self._tick)
+        self._restart_timer()
 
     def _build_menu(self) -> None:
         self.menu = Gtk.Menu()
         self.item_top = Gtk.CheckMenuItem(label="始终置顶")
-        self.item_top.set_active(True)
+        self.item_top.set_active(self._always_on_top)
         self.item_top.connect("toggled", self._on_toggle_top)
         self.menu.append(self.item_top)
+
+        item_settings = Gtk.MenuItem(label="设置…")
+        item_settings.connect("activate", self._on_settings)
+        self.menu.append(item_settings)
+
+        self.menu.append(Gtk.SeparatorMenuItem())
 
         item_about = Gtk.MenuItem(label=f"关于 {__app_name__} {__version__}")
         item_about.connect("activate", self._on_about)
@@ -97,9 +201,58 @@ class MonitorWindow(Gtk.Window):
         self.menu.append(item_quit)
         self.menu.show_all()
 
+    def _restart_timer(self) -> None:
+        if self._tick_id:
+            GLib.source_remove(self._tick_id)
+            self._tick_id = 0
+        self._tick_id = GLib.timeout_add(self._settings.refresh_ms, self._tick)
+
+    def _apply_settings(self, settings: Settings, reposition: bool = False) -> None:
+        old_w, old_h = self.get_size()
+        self._settings = settings.clamp()
+        save_settings(self._settings)
+
+        win_w, win_h = self._settings.window_size()
+        self.drawing.set_size_request(win_w, win_h)
+        self.resize(win_w, win_h)
+        self.set_size_request(win_w, win_h)
+
+        self._always_on_top = self._settings.always_on_top
+        self.set_keep_above(self._always_on_top)
+        self.item_top.set_active(self._always_on_top)
+
+        self._restart_timer()
+        self.drawing.queue_draw()
+
+        if reposition:
+            return
+        # keep top-left stable when growing/shrinking
+        x, y = self.get_position()
+        if win_w != old_w or win_h != old_h:
+            self.move(x, y)
+
     def _on_toggle_top(self, item: Gtk.CheckMenuItem) -> None:
         self._always_on_top = item.get_active()
         self.set_keep_above(self._always_on_top)
+        self._settings.always_on_top = self._always_on_top
+        save_settings(self._settings)
+        self.drawing.queue_draw()
+
+    def _on_settings(self, *_args) -> None:
+        if self._settings_open:
+            return
+        self._settings_open = True
+        # temporarily allow dialog above monitor
+        was_top = self._always_on_top
+        dialog = SettingsDialog(self, self._settings)
+        try:
+            response = dialog.run()
+            if response == Gtk.ResponseType.OK:
+                self._apply_settings(dialog.result_settings(self._settings))
+        finally:
+            dialog.destroy()
+            self._settings_open = False
+            self.set_keep_above(was_top and self._always_on_top)
 
     def _on_about(self, *_args) -> None:
         dialog = Gtk.MessageDialog(
@@ -111,7 +264,7 @@ class MonitorWindow(Gtk.Window):
         )
         dialog.format_secondary_text(
             "Compact dual-compute telemetry.\n"
-            "左键拖动移动 · 右键菜单 · 点击 × 关闭"
+            "左键拖动 · 右键菜单（含设置） · 点击 × 关闭"
         )
         dialog.run()
         dialog.destroy()
@@ -129,8 +282,9 @@ class MonitorWindow(Gtk.Window):
             self.menu.popup_at_pointer(event)
             return True
         if event.button == 1:
-            # close hit target (top-right)
-            if event.x >= WIN_W - 28 and event.y <= 24:
+            alloc = self.drawing.get_allocation()
+            # close hit target in window pixels (top-right)
+            if event.x >= alloc.width - 28 and event.y <= 24:
                 Gtk.main_quit()
                 return True
             self._dragging = True
@@ -156,15 +310,23 @@ class MonitorWindow(Gtk.Window):
         return False
 
     def _on_draw(self, _widget, cr: cairo.Context) -> bool:
-        snap = self._snap
-        w, h = WIN_W, WIN_H
+        alloc = self.drawing.get_allocation()
+        scale_x = alloc.width / BASE_W
+        scale_y = alloc.height / BASE_H
+        cr.save()
+        cr.scale(scale_x, scale_y)
+        self._paint_logical(cr)
+        cr.restore()
+        return False
 
-        # paper body
+    def _paint_logical(self, cr: cairo.Context) -> None:
+        snap = self._snap
+        w, h = BASE_W, BASE_H
+
         _rgba(cr, PAPER)
         cr.rectangle(0, 0, w, h)
         cr.fill()
 
-        # outer plate
         _rgba(cr, INK)
         cr.set_line_width(1.5)
         cr.rectangle(0.75, 0.75, w - 1.5, h - 1.5)
@@ -174,14 +336,12 @@ class MonitorWindow(Gtk.Window):
         cr.rectangle(4, 4, w - 8, h - 8)
         cr.stroke()
 
-        # header
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(11)
         _rgba(cr, INK)
         cr.move_to(12, 18)
         cr.show_text("PULSE LATTICE")
 
-        # pin indicator (always-on-top)
         if self._always_on_top:
             _rgba(cr, TEAL)
             cr.arc(w - 40, 14, 3.2, 0, math.tau)
@@ -192,7 +352,6 @@ class MonitorWindow(Gtk.Window):
         cr.move_to(w - 22, 18)
         cr.show_text("×")
 
-        # tick rail
         _rgba(cr, INK)
         cr.set_line_width(1)
         cr.move_to(12, 26)
@@ -210,7 +369,6 @@ class MonitorWindow(Gtk.Window):
         gpu = snap.gpu_percent if snap and snap.gpu_percent is not None else None
         vram_p = snap.vram_percent if snap and snap.vram_percent is not None else None
 
-        # two columns
         col_w = (w - 28) / 2
         left_x = 12
         right_x = 12 + col_w + 4
@@ -246,18 +404,17 @@ class MonitorWindow(Gtk.Window):
             unavailable=gpu is None,
         )
 
-        # footer
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(8)
         _rgba(cr, INK_SOFT)
         cr.move_to(12, h - 10)
-        cr.show_text("drag · right-click menu")
-        label = "1.0s"
+        cr.show_text("drag · right-click · settings")
+        sec = self._settings.refresh_sec
+        label = f"{sec:.1f}s".replace(".0s", "s") if sec >= 1 and abs(sec - round(sec)) < 1e-6 else f"{sec:.1f}s"
         extents = cr.text_extents(label)
         _rgba(cr, INK_FAINT)
         cr.move_to(w - 12 - extents.width, h - 10)
         cr.show_text(label)
-        return False
 
     def _mem_detail(self, snap: Optional[Snapshot]) -> str:
         if not snap:
@@ -286,7 +443,6 @@ class MonitorWindow(Gtk.Window):
         unavailable: bool = False,
     ) -> None:
         height = 128
-        # frame
         _rgba(cr, INK)
         cr.set_line_width(1.2)
         cr.rectangle(x, y, width, height)
@@ -319,7 +475,6 @@ class MonitorWindow(Gtk.Window):
             cr.show_text("need nvidia-smi")
             return
 
-        # big util
         cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
         cr.set_font_size(28)
         _rgba(cr, INK)
@@ -332,7 +487,6 @@ class MonitorWindow(Gtk.Window):
         cr.move_to(x + 10 + tw, y + 48)
         cr.show_text("%")
 
-        # sparkline
         sx, sy, sw, sh = x + 8, y + 56, width - 16, 28
         _rgba(cr, INK_FAINT)
         cr.set_line_width(1)
@@ -351,8 +505,8 @@ class MonitorWindow(Gtk.Window):
                     cr.line_to(px, py)
             cr.stroke()
 
-        # memory bar
         bx, by, bw, bh = x + 8, y + 94, width - 16, 8
+        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
         cr.set_font_size(8)
         _rgba(cr, INK_SOFT)
         cr.move_to(bx, by - 3)
@@ -375,9 +529,9 @@ class MonitorWindow(Gtk.Window):
 def run() -> None:
     win = MonitorWindow()
     win.show_all()
-    # nudge to upper-right-ish default
     screen = Gdk.Screen.get_default()
     if screen is not None:
         geo = screen.get_monitor_geometry(screen.get_primary_monitor())
-        win.move(geo.x + geo.width - WIN_W - 24, geo.y + 48)
+        ww, _wh = win._settings.window_size()
+        win.move(geo.x + geo.width - ww - 24, geo.y + 48)
     Gtk.main()
