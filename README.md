@@ -1,0 +1,52 @@
+# PulseLattice
+
+Compact always-on-top resource monitor for Ubuntu. Shows live **CPU**, **RAM**, **GPU**, and **VRAM** in a small floating window you can keep above every other app.
+
+![Pulse Lattice aesthetic](https://raw.githubusercontent.com/Xukun-Cia/PulseLattice/main/docs/pulse-lattice.png)
+
+## Features
+
+- Tiny undecorated floating window (~268×198)
+- Always-on-top by default (toggle from right-click menu)
+- Drag with left mouse button; close with the top-right ×
+- NVIDIA GPU / VRAM via `nvidia-smi` (graceful fallback if missing)
+- CPU and memory via `psutil`
+- Pulse Lattice visual language: copper host / teal accelerator
+
+## Install (deb)
+
+```bash
+curl -LO https://github.com/Xukun-Cia/PulseLattice/releases/download/v1.0.0/pulselattice_1.0.0_all.deb
+sudo apt install ./pulselattice_1.0.0_all.deb
+```
+
+Then launch from the app menu, or:
+
+```bash
+pulselattice
+```
+
+## Run from source
+
+```bash
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-cairo python3-psutil
+cd PulseLattice
+PYTHONPATH=. python3 -m pulselattice
+```
+
+## Build deb locally
+
+```bash
+./scripts/build-deb.sh
+# artifact: dist/pulselattice_1.0.0_all.deb
+```
+
+## Requirements
+
+- Ubuntu 22.04+ (GTK 3)
+- NVIDIA driver / `nvidia-smi` for GPU panels
+- A compositor is recommended for clean window edges
+
+## License
+
+MIT

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PulseLattice
+GenericName=Resource Monitor
+Comment=Compact always-on-top CPU / GPU / memory telemetry
+Exec=pulselattice
+Icon=utilities-system-monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=cpu;gpu;vram;memory;monitor;nvidia;
+StartupNotify=false
