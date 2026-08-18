@@ -2,7 +2,7 @@
 Type=Application
 Name=PulseLattice
 GenericName=Resource Monitor
-Comment=CPU / GPU telemetry — floating window or wide taskbar
+Comment=CPU / GPU telemetry — floating window or GNOME top bar
 Exec=pulselattice
 Icon=pulselattice
 Terminal=false

@@ -36,10 +36,10 @@ Priority: optional
 Architecture: ${ARCH}
 Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, python3-cairo, python3-psutil
 Maintainer: Xukun-Cia <noreply@users.noreply.github.com>
-Description: CPU/GPU resource monitor with floating or taskbar mode
+Description: CPU/GPU resource monitor with floating or top-bar mode
  PulseLattice shows live CPU, memory, NVIDIA GPU and VRAM. Switch
- between a compact floating card and a wide taskbar strip from the
- right-click menu.
+ between a compact floating card and a GNOME top-bar item
+ (icon + CPU/GPU percentages) from the menu.
 EOF
 
 cat > "${PKG_DIR}/DEBIAN/postinst" <<'EOF'

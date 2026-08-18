@@ -14,9 +14,6 @@ CONFIG_PATH = CONFIG_DIR / "config.json"
 BASE_W = 268
 BASE_H = 176
 
-PANEL_W = 620
-PANEL_H = 34
-
 DISPLAY_MODES = ("window", "panel")
 DISPLAY_MODE_LABELS = {
     "window": "悬浮窗口",
@@ -98,10 +95,6 @@ class Settings:
     def window_size(self) -> Tuple[int, int]:
         s = self.pixel_scale
         return max(180, int(round(BASE_W * s))), max(128, int(round(BASE_H * s)))
-
-    def panel_size(self) -> Tuple[int, int]:
-        s = max(0.90, min(1.35, float(self.ui_scale)))
-        return max(480, int(round(PANEL_W * s))), max(28, int(round(PANEL_H * s)))
 
     @property
     def refresh_ms(self) -> int:

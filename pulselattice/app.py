@@ -1,4 +1,4 @@
-"""PulseLattice monitor: floating card or a wide taskbar strip."""
+"""PulseLattice monitor: floating card or a GNOME top-bar item."""
 
 from __future__ import annotations
 
@@ -15,14 +15,13 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from . import __app_name__, __version__
 from .icon import paint_mark
+from .indicator import PanelIndicator
 from .metrics import Snapshot, sample, warmup
 from .settings import (
     BASE_H,
     BASE_W,
     DISPLAY_MODE_LABELS,
     DISPLAY_MODES,
-    PANEL_H,
-    PANEL_W,
     REFRESH_MAX,
     REFRESH_MIN,
     SCALE_MAX,
@@ -135,7 +134,7 @@ class SettingsDialog(Gtk.Dialog):
         grid.attach(self.theme_combo, 1, 3, 1, 1)
 
         hint = Gtk.Label(
-            label="窗口像素 = 预设尺寸 × 界面缩放。右键可在悬浮窗口与任务栏之间切换。",
+            label="窗口像素 = 预设尺寸 × 界面缩放。右键可在悬浮窗口与顶栏数字之间切换。",
             xalign=0,
         )
         hint.set_line_wrap(True)
@@ -455,196 +454,6 @@ class MonitorWindow(Gtk.Window):
         cr.show_text(f"{mem_pct:0.0f}%")
 
 
-class PanelBar(Gtk.Window):
-    """Wide strip docked to the work-area top — taskbar presence."""
-
-    def __init__(self, app: "PulseApp") -> None:
-        super().__init__(title=__app_name__)
-        self.app = app
-        pw, ph = app.settings.panel_size()
-
-        self.set_default_size(pw, ph)
-        self.set_resizable(False)
-        self.set_decorated(False)
-        self.set_keep_above(True)
-        self.set_skip_taskbar_hint(True)
-        self.set_skip_pager_hint(True)
-        self.set_accept_focus(False)
-        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
-        self.set_border_width(0)
-        self.set_app_paintable(True)
-        self.stick()
-
-        screen = self.get_screen()
-        visual = screen.get_rgba_visual()
-        if visual is not None and screen.is_composited():
-            self.set_visual(visual)
-
-        self._drag_ox = 0
-        self._drag_oy = 0
-        self._dragging = False
-        self._origin_x = 0
-        self._origin_y = 0
-
-        self.drawing = Gtk.DrawingArea()
-        self.drawing.set_size_request(pw, ph)
-        self.drawing.connect("draw", self._on_draw)
-        self.add(self.drawing)
-
-        self.add_events(
-            Gdk.EventMask.BUTTON_PRESS_MASK
-            | Gdk.EventMask.BUTTON_RELEASE_MASK
-            | Gdk.EventMask.POINTER_MOTION_MASK
-        )
-        self.connect("button-press-event", self._on_button_press)
-        self.connect("button-release-event", self._on_button_release)
-        self.connect("motion-notify-event", self._on_motion)
-        self.connect("delete-event", lambda *_: app.quit() or True)
-
-        self.menu = _build_menu(app, show_always_on_top=False)
-
-    def apply_geometry(self) -> None:
-        pw, ph = self.app.settings.panel_size()
-        self.drawing.set_size_request(pw, ph)
-        self.resize(pw, ph)
-        self.set_size_request(pw, ph)
-
-    def dock_default(self) -> None:
-        screen = Gdk.Screen.get_default()
-        if screen is None:
-            return
-        wa = screen.get_monitor_workarea(screen.get_primary_monitor())
-        pw, ph = self.app.settings.panel_size()
-        self.move(wa.x + wa.width - pw - 12, wa.y + 4)
-
-    def redraw(self) -> None:
-        self.drawing.queue_draw()
-
-    def _on_button_press(self, _w, event: Gdk.EventButton) -> bool:
-        if event.button == 3:
-            self.menu.popup_at_pointer(event)
-            return True
-        if event.button == 1:
-            self._dragging = True
-            self._drag_ox = int(event.x_root)
-            self._drag_oy = int(event.y_root)
-            ox, oy = self.get_position()
-            self._origin_x = ox
-            self._origin_y = oy
-            return True
-        return False
-
-    def _on_button_release(self, _w, event: Gdk.EventButton) -> bool:
-        if event.button == 1:
-            self._dragging = False
-        return False
-
-    def _on_motion(self, _w, event: Gdk.EventMotion) -> bool:
-        if self._dragging and (event.state & Gdk.ModifierType.BUTTON1_MASK):
-            dx = int(event.x_root) - self._drag_ox
-            dy = int(event.y_root) - self._drag_oy
-            self.move(self._origin_x + dx, self._origin_y + dy)
-            return True
-        return False
-
-    def _on_draw(self, _widget, cr: cairo.Context) -> bool:
-        alloc = self.drawing.get_allocation()
-        cr.save()
-        cr.scale(alloc.width / PANEL_W, alloc.height / PANEL_H)
-        self._paint(cr)
-        cr.restore()
-        return False
-
-    def _paint(self, cr: cairo.Context) -> None:
-        snap = self.app.snap
-        paper, ink, ink_soft, ink_faint, copper, teal = self.app.settings.colors()
-        w, h = PANEL_W, PANEL_H
-
-        _rgba(cr, paper)
-        cr.rectangle(0, 0, w, h)
-        cr.fill()
-        _rgba(cr, ink)
-        cr.set_line_width(1.2)
-        cr.rectangle(0.6, 0.6, w - 1.2, h - 1.2)
-        cr.stroke()
-
-        paint_mark(cr, 18, h / 2.0, 8.0, on_dark=paper[0] < 0.3)
-
-        cpu = snap.cpu_percent if snap else 0.0
-        gpu = snap.gpu_percent if snap and snap.gpu_percent is not None else None
-        mem = self._mem(snap)
-        vram = self._vram(snap)
-
-        self._lane(cr, 34, 6, 286, h - 12, "CPU", copper, cpu, mem, self.app.cpu_hist, ink, ink_soft, ink_faint)
-        _rgba(cr, ink_faint)
-        cr.set_line_width(1.0)
-        cr.move_to(326, 8)
-        cr.line_to(326, h - 8)
-        cr.stroke()
-        self._lane(
-            cr, 334, 6, 278, h - 12, "GPU", teal,
-            gpu if gpu is not None else 0.0, vram, self.app.gpu_hist,
-            ink, ink_soft, ink_faint, unavailable=gpu is None,
-        )
-
-    def _mem(self, snap: Optional[Snapshot]) -> str:
-        if not snap:
-            return "--G"
-        return f"{snap.mem_used_gib:.1f}G"
-
-    def _vram(self, snap: Optional[Snapshot]) -> str:
-        if not snap or snap.vram_used_gib is None:
-            return "n/a"
-        return f"{snap.vram_used_gib:.1f}G"
-
-    def _lane(
-        self,
-        cr: cairo.Context,
-        x: float,
-        y: float,
-        w: float,
-        h: float,
-        name: str,
-        accent,
-        util: float,
-        mem: str,
-        hist: Deque[float],
-        ink,
-        ink_soft,
-        ink_faint,
-        unavailable: bool = False,
-    ) -> None:
-        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        cr.set_font_size(10)
-        _rgba(cr, accent)
-        cr.move_to(x, y + 16)
-        cr.show_text(name)
-
-        if unavailable:
-            cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-            cr.set_font_size(10)
-            _rgba(cr, ink_soft)
-            cr.move_to(x + 36, y + 16)
-            cr.show_text("n/a")
-            return
-
-        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-        cr.set_font_size(13)
-        _rgba(cr, ink)
-        label = f"{util:0.0f}%"
-        cr.move_to(x + 34, y + 17)
-        cr.show_text(label)
-        tw = cr.text_extents(label).width
-
-        _sparkline(cr, hist, x + 42 + tw, y + 5, 88, h - 10, accent, ink_faint)
-
-        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-        cr.set_font_size(10)
-        _rgba(cr, ink_soft)
-        cr.move_to(x + 138 + tw, y + 16)
-        cr.show_text(mem)
-
-
 class PulseApp:
     def __init__(self) -> None:
         self.settings = load_settings()
@@ -660,31 +469,61 @@ class PulseApp:
         self._ready = False
 
         self.window = MonitorWindow(self)
-        self.panel = PanelBar(self)
+        self.indicator = PanelIndicator(
+            on_mode=self.set_mode,
+            on_settings=self.open_settings,
+            on_about=self.show_about,
+            on_quit=self.quit,
+            get_mode=lambda: self.settings.display_mode,
+        )
+        self.indicator.start()
 
         warmup()
         self._tick()
         self._restart_timer()
         self.apply_mode()
         self._ready = True
+        GLib.timeout_add(1800, self._ensure_panel)
 
     def apply_mode(self) -> None:
         mode = self.settings.display_mode
         self._sync_mode_items(mode)
+        gpu = None
+        if self.snap is not None:
+            gpu = self.snap.gpu_percent
+        cpu = self.snap.cpu_percent if self.snap else 0.0
         if mode == "panel":
             self.window.hide()
-            self.panel.apply_geometry()
-            self.panel.show_all()
-            self.panel.dock_default()
-            self.panel.redraw()
+            self.indicator.set_metrics(cpu, gpu)
+            self.indicator.set_visible(True)
         else:
-            self.panel.hide()
+            self.indicator.set_visible(False)
             self.window.apply_geometry()
             self.window.show_all()
             if not self._placed_window:
                 self.window.place_default()
                 self._placed_window = True
             self.window.redraw()
+
+    def _ensure_panel(self) -> bool:
+        if self.settings.display_mode == "panel" and not self.indicator.available:
+            self.settings.display_mode = "window"
+            save_settings(self.settings)
+            self.apply_mode()
+            dialog = Gtk.MessageDialog(
+                transient_for=self.window,
+                flags=0,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK,
+                text="任务栏不可用",
+            )
+            dialog.format_secondary_text(
+                "GNOME 顶栏没有 StatusNotifier 宿主。\n"
+                "Ubuntu 请确认已启用 AppIndicator 扩展，然后重新选择「任务栏」。"
+            )
+            dialog.run()
+            dialog.destroy()
+        return False
 
     def set_mode(self, mode: str) -> None:
         if mode not in DISPLAY_MODES or mode == self.settings.display_mode:
@@ -705,6 +544,7 @@ class PulseApp:
                 item.set_active(key == mode)
         finally:
             self._applying_mode = False
+        self.indicator.sync_mode(mode)
 
     def _on_toggle_top(self, item: Gtk.CheckMenuItem) -> None:
         self.settings.always_on_top = item.get_active()
@@ -716,7 +556,6 @@ class PulseApp:
         self.settings = settings.clamp()
         save_settings(self.settings)
         self.window.apply_geometry()
-        self.panel.apply_geometry()
         if self._item_top is not None:
             self._item_top.set_active(self.settings.always_on_top)
         self._restart_timer()
@@ -726,8 +565,7 @@ class PulseApp:
         if self._settings_open:
             return
         self._settings_open = True
-        parent = self.panel if self.settings.display_mode == "panel" else self.window
-        dialog = SettingsDialog(parent, self.settings)
+        dialog = SettingsDialog(self.window, self.settings)
         try:
             if dialog.run() == Gtk.ResponseType.OK:
                 self.apply_settings(dialog.result_settings(self.settings))
@@ -736,9 +574,8 @@ class PulseApp:
             self._settings_open = False
 
     def show_about(self) -> None:
-        parent = self.panel if self.settings.display_mode == "panel" else self.window
         dialog = Gtk.MessageDialog(
-            transient_for=parent,
+            transient_for=self.window,
             flags=0,
             message_type=Gtk.MessageType.INFO,
             buttons=Gtk.ButtonsType.OK,
@@ -746,7 +583,8 @@ class PulseApp:
         )
         dialog.format_secondary_text(
             "CPU / GPU telemetry for Ubuntu.\n"
-            "左键拖动 · 右键切换悬浮窗口 / 任务栏"
+            "悬浮窗口：左键拖动，右键切换模式。\n"
+            "任务栏：晶格图标 + CPU/GPU 数字，点图标打开菜单。"
         )
         dialog.run()
         dialog.destroy()
@@ -763,12 +601,14 @@ class PulseApp:
         self.cpu_hist.append(snap.cpu_percent)
         self.gpu_hist.append(snap.gpu_percent if snap.gpu_percent is not None else 0.0)
         if self.settings.display_mode == "panel":
-            self.panel.redraw()
+            gpu = snap.gpu_percent
+            self.indicator.set_metrics(snap.cpu_percent, gpu)
         else:
             self.window.redraw()
         return True
 
     def quit(self) -> None:
+        self.indicator.stop()
         Gtk.main_quit()
 
 
