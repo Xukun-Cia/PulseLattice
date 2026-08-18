@@ -39,7 +39,7 @@ Maintainer: Xukun-Cia <noreply@users.noreply.github.com>
 Description: CPU/GPU resource monitor with floating or top-bar mode
  PulseLattice shows live CPU, memory, NVIDIA GPU and VRAM. Switch
  between a compact floating card and a GNOME top-bar item
- (icon + CPU/GPU percentages) from the menu.
+ (icon + CPU/memory/GPU/VRAM numbers) from the menu.
 EOF
 
 cat > "${PKG_DIR}/DEBIAN/postinst" <<'EOF'

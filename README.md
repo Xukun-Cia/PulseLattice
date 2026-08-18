@@ -7,7 +7,7 @@ Compact CPU / GPU / memory telemetry for Ubuntu. Use a floating card, or pin **i
 ## Features
 
 - Floating card (~268×176 at default size)
-- Taskbar mode is a real StatusNotifierItem in the GNOME top bar: lattice icon + `CPU n%  GPU n%` (no extra window, no sparkline)
+- Taskbar mode is a real StatusNotifierItem in the GNOME top bar: lattice icon + `CPU n%  nG  GPU n%  nG` (no extra window, no sparkline)
 - Right-click (window) or click the top-bar item to switch **悬浮窗口 / 任务栏**; the choice is saved
 - Always-on-top in window mode (toggle from the menu)
 - Right-click **设置**: window size, UI scale, refresh interval, light/dark theme (`~/.config/pulselattice/`)
@@ -19,8 +19,8 @@ Compact CPU / GPU / memory telemetry for Ubuntu. Use a floating card, or pin **i
 ## Install (deb)
 
 ```bash
-curl -LO https://github.com/Xukun-Cia/PulseLattice/releases/download/v1.4.0/pulselattice_1.4.0_all.deb
-sudo apt install ./pulselattice_1.4.0_all.deb
+curl -LO https://github.com/Xukun-Cia/PulseLattice/releases/download/v1.5.0/pulselattice_1.5.0_all.deb
+sudo apt install ./pulselattice_1.5.0_all.deb
 ```
 
 Then launch from the app menu, or:
@@ -45,7 +45,7 @@ Taskbar mode needs the GNOME AppIndicator extension (enabled by default on Ubunt
 
 ```bash
 ./scripts/build-deb.sh
-# artifact: dist/pulselattice_1.4.0_all.deb
+# artifact: dist/pulselattice_1.5.0_all.deb
 ```
 
 ## Requirements

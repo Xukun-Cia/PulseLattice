@@ -488,13 +488,9 @@ class PulseApp:
     def apply_mode(self) -> None:
         mode = self.settings.display_mode
         self._sync_mode_items(mode)
-        gpu = None
-        if self.snap is not None:
-            gpu = self.snap.gpu_percent
-        cpu = self.snap.cpu_percent if self.snap else 0.0
         if mode == "panel":
             self.window.hide()
-            self.indicator.set_metrics(cpu, gpu)
+            self._push_panel()
             self.indicator.set_visible(True)
         else:
             self.indicator.set_visible(False)
@@ -584,7 +580,7 @@ class PulseApp:
         dialog.format_secondary_text(
             "CPU / GPU telemetry for Ubuntu.\n"
             "悬浮窗口：左键拖动，右键切换模式。\n"
-            "任务栏：晶格图标 + CPU/GPU 数字，点图标打开菜单。"
+            "任务栏：晶格图标 + CPU/内存/GPU/显存数字，点图标打开菜单。"
         )
         dialog.run()
         dialog.destroy()
@@ -601,11 +597,22 @@ class PulseApp:
         self.cpu_hist.append(snap.cpu_percent)
         self.gpu_hist.append(snap.gpu_percent if snap.gpu_percent is not None else 0.0)
         if self.settings.display_mode == "panel":
-            gpu = snap.gpu_percent
-            self.indicator.set_metrics(snap.cpu_percent, gpu)
+            self._push_panel()
         else:
             self.window.redraw()
         return True
+
+    def _push_panel(self) -> None:
+        snap = self.snap
+        if snap is None:
+            self.indicator.set_metrics(0.0, None, None, None)
+            return
+        self.indicator.set_metrics(
+            snap.cpu_percent,
+            snap.mem_used_gib,
+            snap.gpu_percent,
+            snap.vram_used_gib,
+        )
 
     def quit(self) -> None:
         self.indicator.stop()

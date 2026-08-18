@@ -144,7 +144,7 @@ ID_SETTINGS = 4
 ID_ABOUT = 5
 ID_SEP2 = 6
 ID_QUIT = 7
-LABEL_GUIDE = "CPU 100%  GPU 100%"
+LABEL_GUIDE = "CPU 100%  999.9G  GPU 100%  999.9G"
 
 
 def _icon_theme_path() -> str:
@@ -196,7 +196,7 @@ class PanelIndicator:
         self._watch_ids: list[int] = []
         self._registered = False
         self._status = "Passive"
-        self._label = "CPU  0%  GPU  --"
+        self._label = "CPU  0%  --G  GPU  --  --G"
         self._revision = 1
         self._icon_theme = _icon_theme_path()
         self._pixmap = _icon_pixmap()
@@ -238,9 +238,17 @@ class PanelIndicator:
         self._emit_sni("NewStatus", GLib.Variant("(s)", (self._status,)))
         self._emit_props({"Status": GLib.Variant("s", self._status)})
 
-    def set_metrics(self, cpu: float, gpu: Optional[float]) -> None:
+    def set_metrics(
+        self,
+        cpu: float,
+        mem_used: Optional[float],
+        gpu: Optional[float],
+        vram_used: Optional[float],
+    ) -> None:
+        mem_txt = f"{mem_used:.1f}G" if mem_used is not None else "--G"
         gpu_txt = f"{gpu:0.0f}%" if gpu is not None else "--"
-        label = f"CPU {cpu:0.0f}%  GPU {gpu_txt}"
+        vram_txt = f"{vram_used:.1f}G" if vram_used is not None else "--G"
+        label = f"CPU {cpu:0.0f}%  {mem_txt}  GPU {gpu_txt}  {vram_txt}"
         if label == self._label:
             return
         self._label = label
