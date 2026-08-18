@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="pulselattice"
-VERSION="1.2.0"
+VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "${ROOT}/pulselattice/__init__.py")"
 ARCH="all"
 PKG_DIR="${ROOT}/dist/${NAME}_${VERSION}_${ARCH}"
 DEB_PATH="${ROOT}/dist/${NAME}_${VERSION}_${ARCH}.deb"
@@ -14,7 +14,13 @@ mkdir -p \
   "${PKG_DIR}/usr/bin" \
   "${PKG_DIR}/usr/lib/python3/dist-packages/pulselattice" \
   "${PKG_DIR}/usr/share/applications" \
-  "${PKG_DIR}/usr/share/doc/${NAME}"
+  "${PKG_DIR}/usr/share/doc/${NAME}" \
+  "${PKG_DIR}/usr/share/icons/hicolor" \
+  "${PKG_DIR}/usr/share/pixmaps"
+
+python3 "${ROOT}/scripts/render_icon.py" \
+  --out "${PKG_DIR}/usr/share/icons/hicolor" \
+  --pixmap "${PKG_DIR}/usr/share/pixmaps/pulselattice.png"
 
 install -m 0755 "${ROOT}/bin/pulselattice" "${PKG_DIR}/usr/bin/pulselattice"
 install -m 0644 "${ROOT}/pulselattice/"*.py "${PKG_DIR}/usr/lib/python3/dist-packages/pulselattice/"
@@ -30,10 +36,10 @@ Priority: optional
 Architecture: ${ARCH}
 Depends: python3 (>= 3.8), python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, python3-cairo, python3-psutil
 Maintainer: Xukun-Cia <noreply@users.noreply.github.com>
-Description: Compact always-on-top CPU/GPU resource monitor
- PulseLattice is a small floating telemetry window for Ubuntu that shows
- real-time CPU utilization, system memory, NVIDIA GPU utilization and VRAM.
- The window stays above other applications and can be dragged freely.
+Description: CPU/GPU resource monitor with floating or taskbar mode
+ PulseLattice shows live CPU, memory, NVIDIA GPU and VRAM. Switch
+ between a compact floating card and a wide taskbar strip from the
+ right-click menu.
 EOF
 
 cat > "${PKG_DIR}/DEBIAN/postinst" <<'EOF'
@@ -41,6 +47,9 @@ cat > "${PKG_DIR}/DEBIAN/postinst" <<'EOF'
 set -e
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -f -t /usr/share/icons/hicolor >/dev/null 2>&1 || true
 fi
 exit 0
 EOF

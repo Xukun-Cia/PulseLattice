@@ -12,7 +12,16 @@ CONFIG_PATH = CONFIG_DIR / "config.json"
 
 # Logical design size (drawing coordinates before scale)
 BASE_W = 268
-BASE_H = 198
+BASE_H = 176
+
+PANEL_W = 620
+PANEL_H = 34
+
+DISPLAY_MODES = ("window", "panel")
+DISPLAY_MODE_LABELS = {
+    "window": "悬浮窗口",
+    "panel": "任务栏",
+}
 
 SIZE_PRESETS = {
     "small": (0.85, "小"),
@@ -52,6 +61,7 @@ DEFAULT_SIZE = "medium"
 DEFAULT_SCALE = 1.0
 DEFAULT_REFRESH_SEC = 1.0
 DEFAULT_THEME = "light"
+DEFAULT_DISPLAY_MODE = "window"
 
 SCALE_MIN, SCALE_MAX = 0.75, 2.0
 REFRESH_MIN, REFRESH_MAX = 0.2, 10.0
@@ -64,12 +74,15 @@ class Settings:
     refresh_sec: float = DEFAULT_REFRESH_SEC
     theme: str = DEFAULT_THEME
     always_on_top: bool = True
+    display_mode: str = DEFAULT_DISPLAY_MODE
 
     def clamp(self) -> "Settings":
         if self.size_preset not in SIZE_PRESETS:
             self.size_preset = DEFAULT_SIZE
         if self.theme not in THEME_PRESETS:
             self.theme = DEFAULT_THEME
+        if self.display_mode not in DISPLAY_MODES:
+            self.display_mode = DEFAULT_DISPLAY_MODE
         self.ui_scale = max(SCALE_MIN, min(SCALE_MAX, float(self.ui_scale)))
         self.refresh_sec = max(REFRESH_MIN, min(REFRESH_MAX, float(self.refresh_sec)))
         return self
@@ -84,7 +97,11 @@ class Settings:
 
     def window_size(self) -> Tuple[int, int]:
         s = self.pixel_scale
-        return max(180, int(round(BASE_W * s))), max(140, int(round(BASE_H * s)))
+        return max(180, int(round(BASE_W * s))), max(128, int(round(BASE_H * s)))
+
+    def panel_size(self) -> Tuple[int, int]:
+        s = max(0.90, min(1.35, float(self.ui_scale)))
+        return max(480, int(round(PANEL_W * s))), max(28, int(round(PANEL_H * s)))
 
     @property
     def refresh_ms(self) -> int:
@@ -105,6 +122,7 @@ def load_settings() -> Settings:
             refresh_sec=float(data.get("refresh_sec", DEFAULT_REFRESH_SEC)),
             theme=str(data.get("theme", DEFAULT_THEME)),
             always_on_top=bool(data.get("always_on_top", True)),
+            display_mode=str(data.get("display_mode", DEFAULT_DISPLAY_MODE)),
         ).clamp()
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         return Settings().clamp()

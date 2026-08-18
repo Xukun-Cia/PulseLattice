@@ -1,24 +1,25 @@
 # PulseLattice
 
-Compact always-on-top resource monitor for Ubuntu. Shows live **CPU**, **RAM**, **GPU**, and **VRAM** in a small floating window you can keep above every other app.
+Compact CPU / GPU / memory telemetry for Ubuntu. Use a floating card, or pin a wide strip to the taskbar — switch from the right-click menu.
 
 ![Pulse Lattice aesthetic](https://raw.githubusercontent.com/Xukun-Cia/PulseLattice/main/docs/pulse-lattice.png)
 
 ## Features
 
-- Tiny undecorated floating window (~268×198 at default size)
-- Always-on-top by default (toggle from right-click menu)
-- Right-click **设置**: window size, UI scale, refresh interval, light/dark theme (saved under `~/.config/pulselattice/`)
-- Drag with left mouse button; close with the top-right ×
+- Floating card (~268×176 at default size) or a wide taskbar strip
+- Right-click to switch **悬浮窗口 / 任务栏**; the choice is saved
+- Always-on-top in window mode (toggle from the menu)
+- Right-click **设置**: window size, UI scale, refresh interval, light/dark theme (`~/.config/pulselattice/`)
+- Drag with the left mouse button; close the card with the top-right ×
 - NVIDIA GPU / VRAM via `nvidia-smi` (graceful fallback if missing)
 - CPU and memory via `psutil`
-- Pulse Lattice visual language: copper host / teal accelerator
+- Pulse Lattice visual language: copper CPU / teal GPU, lattice mark (not a waveform)
 
 ## Install (deb)
 
 ```bash
-curl -LO https://github.com/Xukun-Cia/PulseLattice/releases/download/v1.2.0/pulselattice_1.2.0_all.deb
-sudo apt install ./pulselattice_1.2.0_all.deb
+curl -LO https://github.com/Xukun-Cia/PulseLattice/releases/download/v1.3.0/pulselattice_1.3.0_all.deb
+sudo apt install ./pulselattice_1.3.0_all.deb
 ```
 
 Then launch from the app menu, or:
@@ -26,6 +27,8 @@ Then launch from the app menu, or:
 ```bash
 pulselattice
 ```
+
+If an older instance is still running, quit it from the right-click menu and start again.
 
 ## Run from source
 
@@ -39,7 +42,7 @@ PYTHONPATH=. python3 -m pulselattice
 
 ```bash
 ./scripts/build-deb.sh
-# artifact: dist/pulselattice_1.2.0_all.deb
+# artifact: dist/pulselattice_1.3.0_all.deb
 ```
 
 ## Requirements

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launcher for PulseLattice floating monitor."""
+"""Launcher for PulseLattice."""
 
 from pulselattice.__main__ import main
 
